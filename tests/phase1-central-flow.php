@@ -27,9 +27,13 @@ check(substr_count($request,'name="operation_key" value="'.$operation.'"')===1,'
 check(str_contains($request,'Material libre')&&str_contains($request,'name="description[]"')&&str_contains($request,'name="unit[]"'),'Public request accepts preserved free-form material lines');
 $selection=(string)file_get_contents($root.'/resources/js/components/public-quote-request.js');
 check(str_contains($selection,'data-quote-add-line')&&str_contains($selection,'data-quote-remove-line')&&str_contains($selection,"submit.disabled = true"),'Public request supports line editing and prevents duplicate submit clicks');
+$publicCatalog=(string)file_get_contents($root.'/resources/js/components/public-catalog.js');
+check(str_contains($publicCatalog,"fetch(url")&&str_contains($publicCatalog,'history.pushState')&&str_contains($publicCatalog,"window.addEventListener('popstate'")&&str_contains($publicCatalog,"request?.abort()"),'Published catalog search, filters and pagination use cancellable AJAX navigation with browser history');
 
 $home=(string)file_get_contents($root.'/app/Data/CmsHomeData.php');
-check(!str_contains($home,'LIMIT 6')&&str_contains($home,'$limit=25')&&str_contains($home,'$catalogHasMore')&&str_contains($home,'COUNT(DISTINCT v.id)'),'Phase 1 published catalog uses counted server pagination instead of a fixed showcase truncation');
+check(!str_contains($home,'LIMIT 6')&&str_contains($home,'$limit=9')&&str_contains($home,'$catalogHasMore')&&str_contains($home,'COUNT(DISTINCT v.id)'),'Phase 1 published catalog uses counted server pagination in complete rows of nine');
+check(str_contains($home,'p.description LIKE ?')&&str_contains($home,'c.name LIKE ?'),'Published catalog text search covers product descriptions and categories as well as names, presentations and SKUs');
+check(str_contains($home,"'catalogCategories'=>\$catalogCategories")&&!str_contains($home,'ORDER BY name,id LIMIT 100'),'Published product filter receives every active category independently from the featured category cards');
 
 $reservationService=(string)file_get_contents($root.'/app/Application/Services/QuoteReservationService.php');
 $transferRepository=(string)file_get_contents($root.'/app/Infrastructure/Persistence/PdoTransferRepository.php');

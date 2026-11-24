@@ -8,6 +8,7 @@ final class CmsController extends AdminController
     public function index(Request $r,array $values=[],?string $error=null):Response
     {
         $u=$this->requireUser();if($u instanceof Response)return $u;if($e=$this->requirePermission($u,'cms.view'))return $e;
+        if($r->query('type')==='reviews')return Response::redirect('/admin/reviews');
         if(!AppKernel::cms()->installed())return $this->adminView('admin/error',['title'=>'CMS pendiente','message'=>'Las migraciones M11 aún no están activadas.','user'=>$u],503);
         $type=CmsRules::type($r->query('type','pages'));$id=$r->integer('id');$offset=max(0,(int)$r->query('offset','0'));
         $selected=$id?AppKernel::cms()->content($type,$id):null;if($id&&!$selected)return $this->adminView('admin/error',['title'=>'Contenido no disponible','message'=>'El contenido no existe.','user'=>$u],404);
@@ -16,6 +17,7 @@ final class CmsController extends AdminController
     public function save(Request $r):Response
     {
         $u=$this->requireUser();if($u instanceof Response)return $u;if($e=$this->requireCsrf($r,$u))return $e;if($e=$this->requirePermission($u,'cms.edit'))return $e;
+        if($r->query('type')==='reviews'){AppKernel::session()->flash('error','Las reseñas se administran únicamente desde su bandeja de moderación.');return Response::redirect('/admin/reviews');}
         $type=CmsRules::type($r->query('type','pages'));$in=[];foreach(['id','lock_version','operation_key','slug','title','body','seo_title','seo_description','branch_id','media_id','display_order','status','publish_at','expires_at'] as $k)$in[$k]=$r->input($k);
         try{$id=AppKernel::cmsManagement()->save($type,$in,$r->keyedValues('fields'),$u->id);AppKernel::session()->flash('success','Contenido guardado. Puedes consultar sus versiones al editarlo.');return Response::redirect('/admin/cms?type='.$type);}
         catch(\InvalidArgumentException|\App\Application\Exceptions\ApplicationException $e){$error=$e->getMessage();}catch(\Throwable){$error='No se pudo guardar el contenido. No se confirmaron cambios.';}

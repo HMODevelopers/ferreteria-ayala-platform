@@ -6,6 +6,8 @@ use App\Data\CmsHomeData;
 use App\Domain\Cms\CmsRules;
 final class CmsController extends Controller
 {
+    private function wantsJson():bool {return str_contains(strtolower((string)($_SERVER['HTTP_ACCEPT']??'')),'application/json')||strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH']??''))==='xmlhttprequest';}
+    private function json(array $payload,int $status=200):Response {return new Response(json_encode($payload,JSON_THROW_ON_ERROR),$status,['Content-Type'=>'application/json; charset=UTF-8','Cache-Control'=>'no-store']);}
     public static function enabled():bool
     {
         try{return AppKernel::cms()->installed()&&AppKernel::cms()->one("SELECT id FROM modules WHERE code='M11' AND is_globally_enabled=1")!==null;}catch(\App\Core\Persistence\PersistenceException|\PDOException){return false;}
@@ -18,11 +20,42 @@ final class CmsController extends Controller
         $data['navigation']=AppKernel::cms()->publicContent('navigation_items',$data['branchId']??null);
         return new Response(\App\Core\View::render($template,$data,'layouts/cms'),$status,['Cache-Control'=>'no-store']);
     }
-    public function home(Request $r,array $quoteValues=[],?string $quoteError=null,?string $quoteFolio=null,int $status=200):Response
+    public function home(Request $r,array $quoteValues=[],?string $quoteError=null,?string $quoteFolio=null,int $status=200,array $reviewValues=[],?string $reviewError=null):Response
     {
         if(!self::enabled())return $this->missing();$branch=$r->integer('branch_id')?:null;$search=substr(trim($r->query('q')),0,100);$category=substr(trim($r->query('category')),0,80);$offset=max(0,(int)$r->query('offset','0'));$data=CmsHomeData::from(AppKernel::cms(),$branch,$search,$category,$offset);
         $data['quoteRequest']=$this->quoteData($r,$quoteValues,$quoteError,$quoteFolio);
+        $data['reviewForm']=$this->reviewData($reviewValues,$reviewError);
         return new Response(\App\Core\View::render('public/home',$data,'layouts/public'),$status,['Cache-Control'=>'no-store']);
+    }
+
+    private function reviewData(array $values=[],?string $error=null):array
+    {
+        $notice=$_SESSION['public_review_notice']??null;unset($_SESSION['public_review_notice']);
+        $installed=AppKernel::publicReviews()->installed();$privacy=$installed?AppKernel::cms()->legal('privacy'):null;
+        $candidate=(string)($values['operation_key']??'');$_SESSION['public_review_forms']??=[];
+        $key=preg_match('/^[a-f0-9]{48}$/D',$candidate)&&isset($_SESSION['public_review_forms'][$candidate])?$candidate:bin2hex(random_bytes(24));
+        if(!isset($_SESSION['public_review_forms'][$key]))$_SESSION['public_review_forms'][$key]=time();
+        if(count($_SESSION['public_review_forms'])>20)array_shift($_SESSION['public_review_forms']);
+        return ['available'=>$installed&&$privacy!==null,'privacy'=>$privacy,'csrf'=>AppKernel::session()->csrfToken(),'operationKey'=>$key,'values'=>$values,'error'=>$error,'success'=>$notice];
+    }
+
+    public function receiveReview(Request $r):Response
+    {
+        if(!self::enabled()||!AppKernel::publicReviews()->installed())return $this->missing();
+        $in=[];foreach(['author','rating','body','consent','website','privacy_version_id','operation_key'] as $key)$in[$key]=$r->input($key);
+        try{
+            if(!AppKernel::session()->verifyCsrf($r->input('_token')))return $this->wantsJson()?$this->json(['ok'=>false,'message'=>'El formulario caducó. Actualiza la página.'],419):new Response('El formulario caducó. Actualiza la página.',419,['Cache-Control'=>'no-store']);
+            $created=$_SESSION['public_review_forms'][$in['operation_key']]??0;
+            if(!is_int($created)||time()-$created<2||time()-$created>7200)throw new \InvalidArgumentException('Actualiza el formulario y revisa tu reseña antes de enviarla.');
+            $fingerprint=\App\Infrastructure\Media\RequestFingerprint::forIp($r->ip(),AppKernel::cmsPrivateDirectory());
+            AppKernel::publicReviews()->submit($in,$fingerprint);unset($_SESSION['public_review_forms'][$in['operation_key']]);
+            $message='Gracias. Recibimos tu reseña y quedó pendiente de moderación; todavía no es visible en el sitio.';
+            if($this->wantsJson()){$next=bin2hex(random_bytes(24));$_SESSION['public_review_forms'][$next]=time();return $this->json(['ok'=>true,'message'=>$message,'operation_key'=>$next]);}
+            $_SESSION['public_review_notice']=$message;
+            return Response::redirect('/#testimonios');
+        }catch(\InvalidArgumentException|\App\Application\Exceptions\ApplicationException $e){$error=$e->getMessage();}
+        catch(\Throwable){$error='No pudimos recibir tu reseña. Conserva el texto e intenta nuevamente.';}
+        return $this->wantsJson()?$this->json(['ok'=>false,'message'=>$error],422):$this->home($r,[],null,null,422,$in,$error);
     }
     public function page(Request $r):Response
     {

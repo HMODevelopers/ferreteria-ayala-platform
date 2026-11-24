@@ -169,6 +169,8 @@ $router->post('/admin/returns/action', [App\Controllers\Admin\ReturnsController:
 
 $router->get('/admin/cms', [App\Controllers\Admin\CmsController::class, 'index']);
 $router->post('/admin/cms/save', [App\Controllers\Admin\CmsController::class, 'save']);
+$router->get('/admin/reviews', [App\Controllers\Admin\ReviewsController::class, 'index']);
+$router->post('/admin/reviews/action', [App\Controllers\Admin\ReviewsController::class, 'action']);
 $router->get('/admin/cms/legal', [App\Controllers\Admin\CmsController::class, 'legal']);
 $router->post('/admin/cms/legal', [App\Controllers\Admin\CmsController::class, 'saveLegal']);
 $router->get('/admin/cms/terms', [App\Controllers\Admin\CmsController::class, 'terms']);
@@ -183,6 +185,7 @@ $router->get('/legal', [App\Controllers\Public\CmsController::class, 'legal']);
 $router->get('/media', [App\Controllers\Public\CmsController::class, 'image']);
 $router->get('/solicitar-cotizacion', [App\Controllers\Public\CmsController::class, 'requestForm']);
 $router->post('/solicitar-cotizacion', [App\Controllers\Public\CmsController::class, 'receive']);
+$router->post('/resenas', [App\Controllers\Public\CmsController::class, 'receiveReview']);
 $router->post('/admin/media/arrange', [App\Controllers\Admin\MediaController::class, 'arrange']);
 $router->get('/sitemap.xml', [App\Controllers\Public\CmsController::class, 'sitemap']);
 $router->get('/admin/cms/settings', [App\Controllers\Admin\CmsController::class, 'settings']);

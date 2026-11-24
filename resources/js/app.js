@@ -5,15 +5,27 @@ import { initAdminCatalogDirectory } from './components/admin-catalog-directory.
 import { publicQuoteRequest } from './components/public-quote-request.js';
 import { brandCarousels } from './components/brand-carousel.js';
 import { backToTop } from './components/back-to-top.js';
+import { publicCatalog } from './components/public-catalog.js';
+import { publicReview } from './components/public-review.js';
+import { initAdminReviews } from './components/admin-reviews.js';
 navigation();
 interactions();
 publicQuoteRequest();
 brandCarousels();
 backToTop();
+publicCatalog();
+publicReview();
 admin();
+initAdminReviews();
 initAdminCatalogDirectory();
 if (document.querySelector('.hero-swiper')) import('./components/sliders.js').then(({ sliders }) => sliders()).catch(() => {
   document.querySelector('.hero-controls').hidden = true;
+});
+if (document.querySelector('[data-review-carousel]')) import('./components/review-carousel.js').then(({ reviewCarousels }) => reviewCarousels()).catch(() => {
+  document.querySelectorAll('.review-carousel-controls').forEach(controls => { controls.hidden = true; });
+});
+if (document.querySelector('[data-promotion-carousel]')) import('./components/promotion-carousel.js').then(({ promotionCarousels }) => promotionCarousels()).catch(() => {
+  document.querySelectorAll('.promotion-carousel-controls').forEach(controls => { controls.hidden = true; });
 });
 
 import { initAdminQuotes } from './modules/admin-quotes.js';

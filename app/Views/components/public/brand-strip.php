@@ -6,7 +6,7 @@
   <?php if($brands):?>
     <div class="brand-carousel-viewport" tabindex="0" aria-label="Marcas disponibles; desplázate horizontalmente para verlas">
       <div class="brand-belt">
-        <?php for($copy=0;$copy<2;$copy++):?><div class="brand-group<?= $copy?' brand-group-copy':'' ?>" <?= $copy?'aria-hidden="true" inert':'' ?>>
+        <?php for($copy=0;$copy<2;$copy++):?><div class="brand-group<?= $copy?' brand-group-copy':'' ?>" <?= $copy?'aria-hidden="true"':'' ?>>
           <?php foreach($brands as $brand):?><div class="brand-card"><?php if(!empty($brand['image_url'])):?><img src="<?= e($brand['image_url']) ?>" alt="<?= $copy?'':e($brand['alt']??$brand['name']) ?>" loading="lazy" width="200" height="80"><?php else:?><span><?= e($brand['name']) ?></span><?php endif?></div><?php endforeach?>
         </div><?php endfor?>
       </div>

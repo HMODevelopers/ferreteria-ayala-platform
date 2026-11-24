@@ -1,0 +1,44 @@
+.news-section .news-grid {
+  grid-template-columns: 1fr;
+}
+
+.news-grid .event-card {
+  display: grid;
+  grid-template-columns: minmax(220px, 32%) minmax(0, 1fr);
+  align-items: start;
+}
+
+.news-grid .event-card-no-image {
+  grid-template-columns: 1fr;
+}
+
+.news-grid .event-card > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: auto;
+}
+
+.news-grid .event-card > div {
+  padding: clamp(22px, 3vw, 38px);
+}
+
+.event-card .event-description {
+  color: #56616c;
+  font-size: 12px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+  .news-grid .event-card {
+    grid-template-columns: 1fr;
+  }
+}
+
+.event-description br {
+  content: "";
+  display: block;
+  margin-top: 6px;
+}
+

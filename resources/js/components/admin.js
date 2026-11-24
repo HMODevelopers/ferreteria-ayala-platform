@@ -313,7 +313,7 @@ export function admin() {
       if (title) title.textContent = control.getAttribute('data-confirm-title') || actionLabel || 'Confirmar acción';
       if (message) message.textContent = prompt;
       if (accept) {
-        const destructive = control.classList.contains('admin-danger-button') || /eliminar|desactivar|revocar|cancelar/i.test(`${prompt} ${control.textContent}`);
+        const destructive = control.classList.contains('admin-danger-button') || /eliminar|desactivar|revocar|cancelar|rechazar/i.test(`${prompt} ${control.textContent}`);
         accept.classList.toggle('admin-danger-button', destructive);
         accept.classList.toggle('admin-primary-button', !destructive);
         accept.textContent = control.getAttribute('data-confirm-label') || 'Sí, confirmar';

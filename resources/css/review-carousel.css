@@ -1,0 +1,110 @@
+.review-carousel {
+  position: relative;
+}
+
+.review-carousel-controls {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin: -46px 0 20px;
+  position: relative;
+  z-index: 2;
+}
+
+.review-carousel-controls[hidden] {
+  display: none;
+}
+
+.review-carousel-controls button {
+  align-items: center;
+  background: #fff;
+  border: 1px solid #d9dcde;
+  border-radius: 3px;
+  display: flex;
+  height: 42px;
+  justify-content: center;
+  width: 42px;
+}
+
+.review-carousel-controls button:first-child .icon {
+  transform: rotate(180deg);
+}
+
+.review-carousel-controls button:hover:not(:disabled) {
+  border-color: #a54300;
+  color: #a54300;
+}
+
+.review-carousel-controls button:disabled {
+  cursor: default;
+  opacity: .35;
+}
+
+.review-carousel-controls .icon {
+  height: 16px;
+  width: 16px;
+}
+
+.review-swiper {
+  overflow: hidden;
+}
+
+.review-swiper .swiper-slide {
+  height: auto;
+}
+
+.review-swiper .review-card {
+  height: 100%;
+}
+
+.review-swiper:not(.swiper-initialized) {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: x mandatory;
+}
+
+.review-swiper:not(.swiper-initialized) .swiper-wrapper {
+  display: flex;
+  gap: 24px;
+}
+
+.review-swiper:not(.swiper-initialized) .swiper-slide {
+  flex: 0 0 calc((100% - 48px) / 3);
+  scroll-snap-align: start;
+}
+
+@media (max-width: 1099px) {
+  .review-swiper:not(.swiper-initialized) .swiper-wrapper {
+    gap: 20px;
+  }
+
+  .review-swiper:not(.swiper-initialized) .swiper-slide {
+    flex-basis: calc((100% - 20px) / 2);
+  }
+}
+
+@media (max-width: 767px) {
+  .review-carousel-controls {
+    justify-content: flex-start;
+    margin: 18px 0 14px;
+  }
+
+  .review-carousel-controls button {
+    height: 44px;
+    width: 44px;
+  }
+
+  .review-swiper:not(.swiper-initialized) .swiper-wrapper {
+    gap: 16px;
+  }
+
+  .review-swiper:not(.swiper-initialized) .swiper-slide {
+    flex-basis: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review-swiper .swiper-wrapper {
+    transition-duration: 0ms !important;
+  }
+}

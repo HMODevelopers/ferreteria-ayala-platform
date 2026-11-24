@@ -15,6 +15,15 @@ export function brandCarousels() {
       button.setAttribute('title', label);
     };
     button.addEventListener('click', () => { paused = !paused; update(); });
+    root.addEventListener('pointerover', event => {
+      const card = event.target.closest?.('.brand-card');
+      if (card && root.contains(card)) card.classList.add('is-hovered');
+    });
+    root.addEventListener('pointerout', event => {
+      const card = event.target.closest?.('.brand-card');
+      if (!card || !root.contains(card) || card.contains(event.relatedTarget)) return;
+      card.classList.remove('is-hovered');
+    });
     reducedMotion.addEventListener('change', update);
     update();
   });
