@@ -55,18 +55,20 @@ abstract class AdminController extends Controller
         $viewUser = $data['user'] ?? null;
         if ($viewUser instanceof User) {
             $id = $viewUser->id ?? 0;
-            if (!$isFragment && AppKernel::notifications()->installed()) {
+            if (!$isFragment && AppKernel::productEnabled('M12') && AppKernel::notifications()->installed()) {
                 $data['notificationCenter'] ??= [
                     'unread' => AppKernel::notifications()->unreadCount($id),
                     'recent' => AppKernel::notifications()->recent($id),
                 ];
             }
             if (!$isFragment) $data['navAccess'] ??= [
+                'product_configuration' => AppKernel::access()->isGlobalAdministrator($id),
                 'cms_settings' => AppKernel::access()->hasPermission($id,'cms.configure',null),
                 'cms' => AppKernel::access()->hasPermission($id,'cms.view',null),
                 'reviews' => AppKernel::access()->hasPermission($id,'cms.view',null),
                 'website_brands' => AppKernel::access()->hasPermission($id,'cms.media',null),
                 'legal' => AppKernel::access()->hasPermission($id,'cms.legal',null),
+                'privacy' => AppKernel::access()->hasPermission($id,'cms.legal',null),
                 'terms' => AppKernel::access()->accessibleBranchIdsForPermission($id,'cms.terms') !== [],
                 'quote_requests' => AppKernel::access()->accessibleBranchIdsForPermission($id,'quote_requests.view') !== [],
                 'dashboard' => AppKernel::access()->accessibleBranchIdsForPermission($id, 'dashboard.view') !== [],
@@ -100,7 +102,7 @@ abstract class AdminController extends Controller
                         $catalogCapabilities[$permission] = AppKernel::access()->hasPermission($id, $permission, null);
                     }
                     $data['capabilities'] ??= $catalogCapabilities;
-                    $data['navAccess'] ??= ['prices' => AppKernel::access()->accessibleBranchIdsForPermission($id, 'prices.view') !== []];
+                    $data['navAccess'] ??= ['prices' => AppKernel::productEnabled('M04') && AppKernel::access()->accessibleBranchIdsForPermission($id, 'prices.view') !== []];
                 }
                 if (str_starts_with($template, 'admin/purchasing/')) {
                     $data['capabilities'] ??= [
@@ -169,6 +171,19 @@ abstract class AdminController extends Controller
                 'reports.export' => AppKernel::access()->accessibleBranchIdsForPermission($id, 'reports.export') !== [],
                 'catalog.import' => AppKernel::access()->hasPermission($id, 'catalog.import', null),
             ];
+            if (!$isFragment) {
+                $moduleNavigation = [
+                    'M03' => ['catalog'], 'M04' => ['prices', 'taxes'], 'M05' => ['inventory'],
+                    'M06' => ['purchases'], 'M07' => ['customers'], 'M08' => ['quotes', 'quote_requests', 'terms'],
+                    'M09' => ['transfers'], 'M10' => ['deliveries'],
+                    'M11' => ['cms', 'cms_settings', 'reviews', 'website_brands', 'legal', 'privacy'],
+                    'M13' => ['reports'], 'M14' => ['returns'],
+                ];
+                foreach ($moduleNavigation as $module => $items) {
+                    if (AppKernel::productEnabled($module)) continue;
+                    foreach ($items as $item) $data['navAccess'][$item] = false;
+                }
+            }
         }
         $body = $isFragment
             ? '<main id="admin-content">' . View::partial($template, $data) . '</main>'

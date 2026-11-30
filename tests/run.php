@@ -68,6 +68,7 @@ foreach ([
 }
 require __DIR__ . '/persistence.php';
 require __DIR__ . '/m01-branches-modules.php';
+require __DIR__ . '/product-modules.php';
 require __DIR__ . '/m01-branch-hours.php';
 require __DIR__ . '/m01-branch-services.php';
 require __DIR__ . '/m01-repositories-services.php';
@@ -97,5 +98,6 @@ require __DIR__ . '/quote-workflow.php';
 require __DIR__ . '/phase1-central-flow.php';
 require __DIR__ . '/public-quote-intake.php';
 require __DIR__ . '/public-review-intake.php';
+require __DIR__ . '/privacy-editor.php';
 require __DIR__ . '/administrative-pending.php';
 echo "PASS: {$checks} checks (public app, M00, M01.1-M01.4, M02, M03 catalog, M04 pricing, M05 inventory, M06 purchasing M07 customers M08 quotes M09 transfers M10 deliveries M11 CMS, operation jobs core and M12 internal notifications).\n";

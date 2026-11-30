@@ -13,8 +13,8 @@ final class QuoteWorkflowService
  public function __construct(private readonly Connection $connection,private readonly ?QuoteManagementService $quotes=null){$this->repo=new PdoQuoteWorkflowRepository($connection);$this->access=new PdoAccessRepository($connection);}
  private function permission(int $actor,string $permission,int $branch):void{if(!$this->access->hasPermission($actor,$permission,$branch))throw new OperationConflict('No tienes permiso para esta cotización o sucursal.');}
  private function module(int $branch):void {
-  $state=$this->repo->one("SELECT m.is_globally_enabled,m.requires_branch_enablement,b.is_active,COALESCE(bm.is_enabled,0) branch_enabled FROM modules m JOIN branches b ON b.id=? LEFT JOIN branch_modules bm ON bm.branch_id=b.id AND bm.module_id=m.id WHERE m.code='M08' FOR UPDATE",[$branch]);
-  if($state!==null&&(!(int)$state['is_globally_enabled']||!(int)$state['is_active']||((int)$state['requires_branch_enablement']&&!(int)$state['branch_enabled'])))throw new OperationConflict('El módulo de cotizaciones está deshabilitado para esta sucursal.');
+  $state=$this->repo->one("SELECT m.*,b.is_active,COALESCE(bm.is_enabled,0) branch_enabled FROM modules m JOIN branches b ON b.id=? LEFT JOIN branch_modules bm ON bm.branch_id=b.id AND bm.module_id=m.id WHERE m.code='M08' FOR UPDATE",[$branch]);
+  if($state!==null&&(!(bool)($state['is_product_enabled']??true)||!(int)$state['is_globally_enabled']||!(int)$state['is_active']||((int)$state['requires_branch_enablement']&&!(int)$state['branch_enabled'])))throw new OperationConflict('El módulo de cotizaciones está deshabilitado para esta sucursal.');
  }
  public function load(string $kind,int $id,int $actor):array {
   $s=$this->repo->source($kind,$id)??throw new OperationConflict('Cotización no disponible.');

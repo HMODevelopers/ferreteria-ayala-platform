@@ -60,6 +60,8 @@
                     ['cms_settings','/admin/cms/settings','Publicación del sitio','publication'],
                 ]],
                 'administration'=>['Administración',[
+                    ['product_configuration','/admin/product-configuration','Configuración del producto','catalog'],
+                    ['privacy','/admin/privacy','Aviso de privacidad','legal'],
                     ['users','/admin/users','Usuarios','users'],
                     ['roles','/admin/roles','Roles y permisos','roles'],
                     ['branches','/admin/branches','Sucursales','branches'],

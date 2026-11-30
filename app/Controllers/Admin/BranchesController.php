@@ -39,7 +39,7 @@ final class BranchesController extends AdminController
         $hours = $canManageSchedule ? AppKernel::branchReads()->regularHours($id) : null;
         $specialHours = $canManageSchedule ? AppKernel::branchReads()->specialHours($id) : null;
         $canManageServices=AppKernel::access()->hasPermission($user->id??0,'branches.services.view',$id)&&AppKernel::access()->hasPermission($user->id??0,'branches.edit',$id);
-        return $this->adminView('admin/branches/form', ['title' => 'Editar sucursal', 'activeNav' => 'branches', 'user' => $user, 'branch' => $branch, 'hours' => $hours, 'specialHours'=>$specialHours,'canManageSchedule' => $canManageSchedule,'canManageServices'=>$canManageServices,'serviceOptions'=>$canManageServices?AppKernel::branchReads()->serviceOptions($id):[], 'receivesWebQuotes'=>AppKernel::branches()->receivesWebQuotes($id), 'mapOptions' => $this->mapOptions()]);
+        return $this->adminView('admin/branches/form', ['title' => 'Editar sucursal', 'activeNav' => 'branches', 'user' => $user, 'branch' => $branch, 'hours' => $hours, 'specialHours'=>$specialHours,'canManageSchedule' => $canManageSchedule,'canManageServices'=>$canManageServices,'serviceOptions'=>$canManageServices?AppKernel::branchReads()->serviceOptions($id):[], 'showWebQuotes'=>AppKernel::productEnabled('M08') && AppKernel::productEnabled('M11'), 'receivesWebQuotes'=>AppKernel::branches()->receivesWebQuotes($id), 'mapOptions' => $this->mapOptions()]);
     }
 
     public function detail(Request $request): Response

@@ -43,8 +43,8 @@ final class LoginController extends AdminController
 
     private function landing(int $actor):string
     {
-        if(AppKernel::access()->accessibleBranchIdsForPermission($actor,'dashboard.view')===[]&&AppKernel::access()->hasPermission($actor,'cms.view',null))return '/admin/cms';
-        if(AppKernel::access()->accessibleBranchIdsForPermission($actor,'dashboard.view')===[]&&AppKernel::access()->accessibleBranchIdsForPermission($actor,'quote_requests.view')!==[])return '/admin/quote-requests';
+        if(AppKernel::access()->accessibleBranchIdsForPermission($actor,'dashboard.view')===[]&&AppKernel::productEnabled('M11')&&AppKernel::access()->hasPermission($actor,'cms.view',null))return '/admin/cms';
+        if(AppKernel::access()->accessibleBranchIdsForPermission($actor,'dashboard.view')===[]&&AppKernel::productEnabled('M08')&&AppKernel::access()->accessibleBranchIdsForPermission($actor,'quote_requests.view')!==[])return '/admin/quote-requests';
         return '/admin';
     }
 }

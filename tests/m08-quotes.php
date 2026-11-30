@@ -1,5 +1,12 @@
 <?php
 declare(strict_types=1);
+use App\Domain\Quotes\ManualQuoteCalculator;
+$manualCalculator=new ManualQuoteCalculator();
+$manualIncluded=$manualCalculator->line('2','116',true,null);
+check($manualIncluded['subtotal']==='232.00'&&$manualIncluded['additional_tax']==='0.00'&&$manualIncluded['tax_rate']===null&&$manualIncluded['total']==='232.00','Manual quote prices retain included tax without inventing a rate');
+$manualAdded=$manualCalculator->line('2','100',false,'16');
+check($manualAdded['subtotal']==='200.00'&&$manualAdded['additional_tax']==='32.00'&&$manualAdded['total']==='232.00','Manual quote adds explicitly supplied tax');
+expectException(fn()=>$manualCalculator->line('1','100',false,null),'Manual quote requires explicit rate when tax is added',InvalidArgumentException::class);
 use App\Domain\Quotes\QuoteRules as QR;
 use App\Domain\Pricing\CommercialCalculator as QC;
 $calculator=new QC();

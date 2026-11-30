@@ -593,6 +593,9 @@ try {
     if (optionString($options, 'confirm') !== CLIENT_CATALOG_CONFIRMATION) {
         throw new RuntimeException('Falta la confirmación exacta de importación.');
     }
+    if (!(new App\Infrastructure\Persistence\PdoModuleRepository($connection))->isProductEnabled('M03')) {
+        throw new RuntimeException('Catálogo está deshabilitado en Configuración del producto.');
+    }
     $backupManifest = optionString($options, 'backup');
     verifyBackup($pdo, $database, $backupManifest);
     $analysis = analyzeConflicts($pdo, $package, $actorId);

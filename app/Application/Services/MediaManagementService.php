@@ -4,7 +4,7 @@ namespace App\Application\Services;
 use App\Core\Persistence\Connection;
 use App\Domain\Cms\CmsRules as Rules;
 use App\Application\Exceptions\OperationConflict;
-use App\Infrastructure\Persistence\{PdoCmsRepository,PdoAuditRepository};
+use App\Infrastructure\Persistence\{PdoCmsRepository,PdoAuditRepository,PdoModuleRepository};
 use App\Infrastructure\Media\ImageStorage;
 final class MediaManagementService
 {
@@ -12,6 +12,13 @@ final class MediaManagementService
     public function __construct(private readonly PdoCmsRepository $repo,private readonly Connection $connection,private readonly ImageStorage $storage,?\App\Application\Repositories\AuditRepository $audit=null) {$this->audit=$audit??new PdoAuditRepository($connection);}
     public function parent(string $kind,int $id,int $actor,bool $write):?int
     {
+        $module = match ($kind) {
+            'public' => 'M11', 'product' => 'M03', 'invoice' => 'M06', 'evidence' => 'M10',
+            default => throw new \InvalidArgumentException('Destino de imagen inválido.'),
+        };
+        if (!(new PdoModuleRepository($this->connection))->isProductEnabled($module)) {
+            throw new OperationConflict('El módulo está deshabilitado en Configuración del producto.');
+        }
         $cms=new CmsManagementService($this->repo,$this->connection);
         if($kind==='public'){$cms->authorize($actor,'cms.media');return null;}
         if($kind==='product'){$cms->authorize($actor,'media.products');if(!$this->repo->one('SELECT id FROM products WHERE id=?',[$id]))throw new OperationConflict('Producto inexistente.');return null;}

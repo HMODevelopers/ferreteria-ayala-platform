@@ -1,9 +1,40 @@
 <?php
+use App\Controllers\Admin as Admin;
+use App\Core\{AppKernel, Request, Response};
+
+$moduleControllers = [
+    Admin\CategoriesController::class => 'M03', Admin\BrandsController::class => 'M03',
+    Admin\UnitsController::class => 'M03', Admin\AttributesController::class => 'M03',
+    Admin\ProductsController::class => 'M03', Admin\ProductImportsController::class => 'M03',
+    Admin\PricesController::class => 'M04', Admin\TaxesController::class => 'M04',
+    Admin\InventoryController::class => 'M05',
+    Admin\SuppliersController::class => 'M06', Admin\PurchasesController::class => 'M06',
+    Admin\CustomersController::class => 'M07',
+    Admin\QuotesController::class => 'M08', Admin\QuoteWorkflowsController::class => 'M08',
+    Admin\QuoteRequestsController::class => 'M08',
+    Admin\TransfersController::class => 'M09',
+    Admin\DeliveriesController::class => 'M10',
+    Admin\CmsController::class => 'M11', Admin\WebsiteBrandsController::class => 'M11',
+    Admin\ReviewsController::class => 'M11',
+    Admin\NotificationsController::class => 'M12',
+    Admin\ReportsController::class => 'M13',
+    Admin\ReturnsController::class => 'M14',
+];
+$moduleRoutes = ['/admin/cms/terms' => 'M08', '/admin/branches/web-quotes' => 'M08'];
+$router->beforeDispatch(static function (Request $request, array $action) use ($moduleControllers, $moduleRoutes): ?Response {
+    $module = $moduleRoutes[$request->path] ?? $moduleControllers[$action[0]] ?? null;
+    if ($module === null || AppKernel::session()->userId() === null) return null;
+    if ($request->path === '/admin/branches/web-quotes' && !AppKernel::productEnabled('M11')) $module = 'M11';
+    return AppKernel::productEnabled($module) ? null : (new Admin\ModuleUnavailableController())->show($module);
+});
+
 $router->get('/', [App\Controllers\Public\HomeController::class, 'index']);
 $router->get('/admin/login', [App\Controllers\Admin\LoginController::class, 'form']);
 $router->post('/admin/login', [App\Controllers\Admin\LoginController::class, 'login']);
 $router->post('/admin/logout', [App\Controllers\Admin\LoginController::class, 'logout']);
 $router->get('/admin', [App\Controllers\Admin\DashboardController::class, 'index']);
+$router->get('/admin/product-configuration', [App\Controllers\Admin\ProductConfigurationController::class, 'index']);
+$router->post('/admin/product-configuration', [App\Controllers\Admin\ProductConfigurationController::class, 'update']);
 $router->get('/admin/notifications', [App\Controllers\Admin\NotificationsController::class, 'index']);
 $router->get('/admin/notifications/status', [App\Controllers\Admin\NotificationsController::class, 'status']);
 $router->get('/admin/notifications/open', [App\Controllers\Admin\NotificationsController::class, 'open']);
@@ -189,6 +220,8 @@ $router->post('/resenas', [App\Controllers\Public\CmsController::class, 'receive
 $router->post('/admin/media/arrange', [App\Controllers\Admin\MediaController::class, 'arrange']);
 $router->get('/sitemap.xml', [App\Controllers\Public\CmsController::class, 'sitemap']);
 $router->get('/admin/cms/settings', [App\Controllers\Admin\CmsController::class, 'settings']);
+$router->get('/admin/privacy', [App\Controllers\Admin\CmsController::class, 'privacy']);
+$router->post('/admin/privacy', [App\Controllers\Admin\CmsController::class, 'savePrivacy']);
 $router->post('/admin/cms/settings', [App\Controllers\Admin\CmsController::class, 'configure']);
 
 $router->get('/admin/quotes/intake', [App\Controllers\Admin\QuoteWorkflowsController::class, 'intake']);

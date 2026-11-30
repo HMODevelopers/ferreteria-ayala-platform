@@ -8,7 +8,7 @@ use App\Application\Jobs\JobRunner;
 use App\Core\Persistence\Connection;
 use App\Core\Persistence\DatabaseConfig;
 use App\Core\Persistence\PersistenceException;
-use App\Infrastructure\Persistence\PdoJobQueueRepository;
+use App\Infrastructure\Persistence\{PdoJobQueueRepository, PdoModuleRepository};
 
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit(2); }
 require dirname(__DIR__) . '/bootstrap/cli.php';
@@ -42,6 +42,11 @@ try {
     $command = $argv[1] ?? '';
     if ($command === '') $usage();
     $connection = new Connection(DatabaseConfig::fromArray(require dirname(__DIR__) . '/config/database.php'));
+    if (in_array($command, ['schedule', 'enqueue', 'work', 'retry'], true)
+        && !(new PdoModuleRepository($connection))->isProductEnabled('M12')) {
+        $json(['paused' => true, 'reason' => 'Notificaciones y tareas está deshabilitado.']);
+        exit(0);
+    }
     $queue = new PdoJobQueueRepository($connection);
     $registry = new JobRegistry(new DatabaseHealthJob($connection));
     $jobConfig = require dirname(__DIR__) . '/config/jobs.php';

@@ -4,7 +4,8 @@ namespace App\Application\Services;
 use App\Core\Persistence\Connection;
 use App\Domain\Cms\CmsRules as Rules;
 use App\Domain\Quotes\QuoteRules;
-use App\Infrastructure\Persistence\{PdoCmsRepository,PdoAuditRepository};
+use App\Domain\Modules\ModuleAvailability;
+use App\Infrastructure\Persistence\{PdoCmsRepository,PdoAuditRepository,PdoModuleRepository};
 use App\Application\Exceptions\OperationConflict;
 use App\Application\Repositories\NotificationRepository;
 final class PublicQuoteRequestService
@@ -14,12 +15,23 @@ final class PublicQuoteRequestService
     {
         return $this->repo->one("SELECT id FROM schema_migrations WHERE id='20261116110000_enable_public_quote_intake'")!==null;
     }
-    public function enabled(int $branch):bool
+    public function enabled(int $branch, bool $lock = false):bool
     {
         $installed=$this->webIntakeInstalled();
         if(!$installed&&getenv('APP_ENV')!=='testing')return false;
-        $authorization=$installed?' AND b.accepts_web_quotes=1':'';
-        return $this->repo->one("SELECT b.id FROM branches b JOIN modules m ON m.code='M08' LEFT JOIN branch_modules bm ON bm.branch_id=b.id AND bm.module_id=m.id WHERE b.id=? AND b.is_active=1".$authorization." AND m.is_globally_enabled=1 AND (m.requires_branch_enablement=0 OR bm.is_enabled=1) AND EXISTS(SELECT 1 FROM modules c WHERE c.code='M11' AND c.is_globally_enabled=1)",[$branch])!==null;
+        $modules = new PdoModuleRepository($this->connection);
+        $intake = $modules->stateByCode('M08', $lock);
+        $site = $modules->stateByCode('M11', $lock);
+        if (!ModuleAvailability::allowsPublication($intake) || !ModuleAvailability::allowsPublication($site)
+            || !(bool) $intake['is_globally_enabled']) {
+            return false;
+        }
+        $authorization = $installed ? ' AND b.accepts_web_quotes=1' : '';
+        return $this->repo->one(
+            'SELECT b.id FROM branches b LEFT JOIN branch_modules bm ON bm.branch_id=b.id AND bm.module_id=?'
+            .' WHERE b.id=? AND b.is_active=1'.$authorization.' AND (?=0 OR bm.is_enabled=1)'.($lock ? ' FOR UPDATE' : ''),
+            [$intake['id'], $branch, $intake['requires_branch_enablement']],
+        ) !== null;
     }
     /** Rate limiting commits independently so rejected submissions also consume an attempt. */
     public function throttle(string $fingerprint):void
@@ -44,9 +56,9 @@ final class PublicQuoteRequestService
         $key=(string)($input['operation_key']??'');if(!preg_match('/^[a-f0-9]{48}$/D',$key))throw new \InvalidArgumentException('Actualiza el formulario.');
         if(count($rawLines)<1||count($rawLines)>20)throw new \InvalidArgumentException('Agrega de uno a veinte materiales.');
         $normalized=[];
-        foreach($rawLines as $key=>$raw){
+        foreach($rawLines as $lineKey=>$raw){
             if(!is_array($raw)){
-                $raw=['variant_id'=>(string)$key,'quantity'=>(string)$raw,'description'=>'','unit'=>'','observations'=>''];
+                $raw=['variant_id'=>(string)$lineKey,'quantity'=>(string)$raw,'description'=>'','unit'=>'','observations'=>''];
             }
             $variantRaw=trim((string)($raw['variant_id']??''));$variantId=$variantRaw===''?null:Rules::id($variantRaw);
             $description=Rules::text($raw['description']??'',400,$variantId===null);
@@ -58,7 +70,7 @@ final class PublicQuoteRequestService
         $hash=hash('sha256',json_encode([$branch,$version,$name,$company,$phone,$email,$comment,$preference,$normalized],JSON_THROW_ON_ERROR));
         return $this->connection->transaction(function()use($branch,$version,$name,$company,$phone,$email,$comment,$preference,$key,$hash,$normalized):array{
             $this->repo->one('SELECT id FROM branches WHERE id=? FOR UPDATE',[$branch]);
-            if(!$this->enabled($branch))throw new OperationConflict('La sucursal todavía no recibe solicitudes por este medio.');
+            if(!$this->enabled($branch, true))throw new OperationConflict('La sucursal todavía no recibe solicitudes por este medio.');
             if($old=$this->repo->one('SELECT folio,request_hash FROM public_quote_requests WHERE operation_key=?',[$key])){if(!hash_equals($hash,$old['request_hash']))throw new OperationConflict('La clave ya identifica otra solicitud.');return ['folio'=>$old['folio']];}
             // Serialize with publication of the next privacy version to bind exactly the notice accepted.
             $this->repo->one("SELECT id FROM legal_documents WHERE code='privacy' FOR UPDATE");

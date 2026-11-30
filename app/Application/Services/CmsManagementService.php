@@ -3,9 +3,10 @@ declare(strict_types=1);
 namespace App\Application\Services;
 use App\Core\Persistence\Connection;
 use App\Core\AppKernel;
+use App\Domain\Modules\Module;
 use App\Domain\Cms\CmsRules as Rules;
 use App\Application\Exceptions\OperationConflict;
-use App\Infrastructure\Persistence\{PdoCmsRepository,PdoAccessRepository,PdoAuditRepository};
+use App\Infrastructure\Persistence\{PdoCmsRepository,PdoAccessRepository,PdoAuditRepository,PdoModuleRepository};
 final class CmsManagementService
 {
     public function __construct(private readonly PdoCmsRepository $repo,private readonly Connection $connection) {}
@@ -37,15 +38,17 @@ final class CmsManagementService
             $this->audit($actor,'cms.save',$type,$id,$d['branch_id']);$this->repo->operationResult($key,$hash,$id,$actor);return $id;
         });
     }
-    public function legal(string $code,string $title,string $body,bool $publish,string $key,int $actor):int
+    public function legal(string $code,string $title,string $body,bool $publish,string $key,int $actor,?string $expectedPrivacyVersion=null):int
     {
         if(!in_array($code,['privacy','quote_conditions'],true))throw new \InvalidArgumentException('Documento legal inválido.');
+        if($expectedPrivacyVersion!==null&&($code!=='privacy'||!preg_match('/^(0|[1-9][0-9]{0,17})$/D',$expectedPrivacyVersion)))throw new \InvalidArgumentException('Referencia del aviso inválida.');
         $title=Rules::text($title,180,true);$body=Rules::text($body,40000,true);$this->authorize($actor,'cms.legal');
         $key=\App\Domain\Inventory\InventoryRules::operationKey($key);$hash=hash('sha256',json_encode([$code,$title,$body,$publish,$actor],JSON_THROW_ON_ERROR));
-        return $this->connection->transaction(function()use($code,$title,$body,$publish,$actor,$key,$hash):int{
+        return $this->connection->transaction(function()use($code,$title,$body,$publish,$actor,$key,$hash,$expectedPrivacyVersion):int{
             $this->repo->one('SELECT id FROM users WHERE id=? FOR UPDATE',[$actor]);$this->authorize($actor,'cms.legal');
             if($op=$this->repo->operation($key)){if(!hash_equals($op['request_hash'],$hash))throw new OperationConflict('Reintento con otros datos.');return (int)$op['result_id'];}
             $this->repo->query('INSERT IGNORE INTO legal_documents(code) VALUES(?)',[$code]);$d=$this->repo->one('SELECT id FROM legal_documents WHERE code=? FOR UPDATE',[$code]);
+            if($expectedPrivacyVersion!==null){$current=$this->repo->legal('privacy');if((string)($current['id']??'0')!==$expectedPrivacyVersion)throw new OperationConflict('El aviso cambió en otra sesión. Recarga la página antes de guardar.');}
             $number=(int)$this->repo->query('SELECT COALESCE(MAX(version_number),0)+1 FROM legal_document_versions WHERE legal_document_id=?',[$d['id']])->fetchColumn();
             $this->repo->query('INSERT INTO legal_document_versions(legal_document_id,version_number,title,body,content_hash,published_at,created_by) VALUES(?,?,?,?,?,'.($publish?'UTC_TIMESTAMP(6)':'NULL').',?)',[$d['id'],$number,$title,$body,hash('sha256',$title."\n".$body),$actor]);
             $id=$this->repo->insertedId();$this->audit($actor,'cms.legal.version','legal_document_version',$id);$this->repo->operationResult($key,$hash,$id,$actor);return $id;
@@ -63,31 +66,79 @@ final class CmsManagementService
         });
     }
 
-    public function configure(string $target,?int $branch,bool $enabled,bool $expected,int $actor):void
+    public function configure(string $target, ?int $branch, bool $enabled, bool $expected, int $actor): void
     {
-        if(!in_array($target,['site','intake_global','intake'],true)||($target==='intake'&&$branch===null))throw new \InvalidArgumentException('Configuración inválida.');
-        $this->authorize($actor,'cms.configure');
-        $this->connection->transaction(function()use($target,$branch,$enabled,$expected,$actor):void{
-            $this->repo->one('SELECT id FROM users WHERE id=? FOR UPDATE',[$actor]);$this->authorize($actor,'cms.configure');
-            $code=$target==='site'?'M11':'M08';$row=$this->repo->one('SELECT * FROM modules WHERE code=? FOR UPDATE',[$code]);$modules=new \App\Infrastructure\Persistence\PdoModuleRepository($this->connection);$created=$row===null;
-            if(!$row){$module=$modules->create(\App\Domain\Modules\Module::create($code,$target==='site'?'CMS público':'Cotizaciones',requiresBranchEnablement:$target!=='site'));$row=['id'=>$module->id,'is_globally_enabled'=>0,'requires_branch_enablement'=>$target==='site'?0:1];}
-            $id=(int)$row['id'];
-            if((bool)$row['requires_branch_enablement']!==($target!=='site'))throw new OperationConflict('La configuración global o por sucursal del módulo no coincide con el contrato M01.');
-            if($target!=='intake'){
-                $current=(bool)$row['is_globally_enabled'];if($current===$enabled){if($created)$this->audit($actor,'cms.configure.'.$target,'module',$id);return;}
-                if($current!==$expected)throw new OperationConflict('La publicación cambió en otra sesión. Recarga antes de continuar.');$modules->setGloballyEnabled($id,$enabled);
-            }else{
-                $branchRow=$this->repo->one('SELECT id,accepts_web_quotes FROM branches WHERE id=? AND is_active=1 FOR UPDATE',[$branch]);
-                if(!$branchRow)throw new OperationConflict('Sucursal inactiva o inexistente.');
-                $association=$this->repo->one('SELECT is_enabled FROM branch_modules WHERE branch_id=? AND module_id=? FOR UPDATE',[$branch,$id]);
-                $commercialEnabled=(bool)($association['is_enabled']??false);$webEnabled=(bool)$branchRow['accepts_web_quotes'];
-                if($webEnabled!==$expected)throw new OperationConflict('La autorización web cambió en otra sesión. Recarga antes de continuar.');
-                if($association===null)$modules->associateWithBranch($branch,$id);
-                if($commercialEnabled!==$enabled)$modules->setBranchEnabled($branch,$id,$enabled);
-                if($webEnabled!==$enabled)$this->repo->query('UPDATE branches SET accepts_web_quotes=? WHERE id=?',[$enabled?1:0,$branch]);
-                if($commercialEnabled===$enabled&&$webEnabled===$enabled){if($created)$this->audit($actor,'cms.configure.'.$target,'module',$id,$branch);return;}
+        if (!in_array($target, ['site', 'intake_global', 'intake'], true) || ($target === 'intake' && $branch === null)) {
+            throw new \InvalidArgumentException('Configuración inválida.');
+        }
+        $this->authorize($actor, 'cms.configure');
+
+        $this->connection->transaction(function () use ($target, $branch, $enabled, $expected, $actor): void {
+            $this->repo->one('SELECT id FROM users WHERE id=? FOR UPDATE', [$actor]);
+            $this->authorize($actor, 'cms.configure');
+
+            $branchRow = $target === 'intake'
+                ? $this->repo->one('SELECT * FROM branches WHERE id=? AND is_active=1 FOR UPDATE', [$branch])
+                : null;
+            if ($target === 'intake' && $branchRow === null) {
+                throw new OperationConflict('Sucursal inactiva o inexistente.');
             }
-            $this->audit($actor,'cms.configure.'.$target,'module',$id,$target==='intake'?$branch:null);
+
+            $modules = new PdoModuleRepository($this->connection);
+            $code = $target === 'site' ? 'M11' : 'M08';
+            $row = $modules->stateByCode($code, true);
+            $site = $target === 'site' ? $row : $modules->stateByCode('M11', true);
+            if ($enabled && (!(bool) ($row['is_product_enabled'] ?? true) || !(bool) ($site['is_product_enabled'] ?? true))) {
+                throw new OperationConflict('La publicación está bloqueada por la configuración del producto.');
+            }
+
+            if ($row === null && $target === 'site' && !$enabled) return;
+            if ($row === null && $target === 'site') {
+                $modules->create(Module::create('M11', 'CMS público', requiresBranchEnablement: false));
+                $row = $modules->stateByCode('M11', true);
+            }
+            if ($row === null) throw new OperationConflict('La instalación requiere configurar el módulo de cotizaciones.');
+            $id = (int) $row['id'];
+
+            if ($target === 'intake') {
+                $this->configureBranchIntake($modules, $branchRow, $id, $enabled, $expected, $actor);
+                return;
+            }
+
+            if (!array_key_exists('publication_enabled', $row)) {
+                throw new OperationConflict('Actualiza la base de datos antes de guardar la publicación.');
+            }
+            $current = (bool) ($row['publication_enabled'] ?? $row['is_globally_enabled']);
+            if ($current === $enabled) return;
+            if ($current !== $expected) {
+                throw new OperationConflict('La publicación cambió en otra sesión. Recarga antes de continuar.');
+            }
+            $modules->setPublicationEnabled($id, $enabled);
+            $this->audit($actor, 'cms.configure.'.$target, 'module', $id);
         });
+    }
+
+    private function configureBranchIntake(
+        PdoModuleRepository $modules,
+        array $branch,
+        int $moduleId,
+        bool $enabled,
+        bool $expected,
+        int $actor,
+    ): void {
+        $branchId = (int) $branch['id'];
+        $association = $this->repo->one('SELECT is_enabled FROM branch_modules WHERE branch_id=? AND module_id=? FOR UPDATE', [$branchId, $moduleId]);
+        $commercialEnabled = (bool) ($association['is_enabled'] ?? false);
+        $webEnabled = (bool) ($branch['accepts_web_quotes'] ?? $commercialEnabled);
+        if ($webEnabled !== $expected) {
+            throw new OperationConflict('La autorización web cambió en otra sesión. Recarga antes de continuar.');
+        }
+        if ($commercialEnabled === $enabled && $webEnabled === $enabled) return;
+        if ($association === null) $modules->associateWithBranch($branchId, $moduleId);
+        if ($commercialEnabled !== $enabled) $modules->setBranchEnabled($branchId, $moduleId, $enabled);
+        if ($webEnabled !== $enabled && array_key_exists('accepts_web_quotes', $branch)) {
+            $this->repo->query('UPDATE branches SET accepts_web_quotes=? WHERE id=?', [$enabled ? 1 : 0, $branchId]);
+        }
+        $this->audit($actor, 'cms.configure.intake', 'module', $moduleId, $branchId);
     }
 }

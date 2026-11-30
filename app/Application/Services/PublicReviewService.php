@@ -30,8 +30,11 @@ final class PublicReviewService
                 if (!hash_equals($existing['request_hash'], $hash)) throw new OperationConflict('Este formulario ya se utilizó con otros datos. Actualiza la página.');
                 return (int) $existing['id'];
             }
-            $legal = $this->repo->one("SELECT v.id FROM legal_document_versions v JOIN legal_documents d ON d.id=v.legal_document_id WHERE v.id=? AND d.code='privacy' AND v.published_at IS NOT NULL AND v.published_at<=UTC_TIMESTAMP(6) FOR UPDATE", [$data['privacy_version_id']]);
-            if (!$legal) throw new OperationConflict('El aviso de privacidad cambió. Actualiza la página antes de enviar tu reseña.');
+            // Serialize with legal publication, as the quotation form does, and
+            // bind consent to the notice currently shown to visitors.
+            $this->repo->one("SELECT id FROM legal_documents WHERE code='privacy' FOR UPDATE");
+            $legal = $this->repo->legal('privacy');
+            if (!$legal || (int) $legal['id'] !== $data['privacy_version_id']) throw new OperationConflict('El aviso de privacidad cambió. Actualiza la página antes de enviar tu reseña.');
             $recent = (int) $this->repo->query('SELECT COUNT(*) FROM public_review_submissions WHERE ip_hash=? AND created_at>=UTC_TIMESTAMP(6)-INTERVAL 1 HOUR', [$ipHash])->fetchColumn();
             if ($recent >= 3) throw new OperationConflict('Recibimos varios envíos recientes. Intenta nuevamente más tarde.');
             $this->repo->query('INSERT INTO public_review_submissions(operation_key,request_hash,author,rating,body,privacy_version_id,consent_at,ip_hash) VALUES(?,?,?,?,?,?,UTC_TIMESTAMP(6),?)', [$data['operation_key'],$hash,$data['author'],$data['rating'],$data['body'],$data['privacy_version_id'],$ipHash]);

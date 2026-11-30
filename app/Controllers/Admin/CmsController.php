@@ -36,6 +36,20 @@ final class CmsController extends AdminController
         catch(\InvalidArgumentException|\App\Application\Exceptions\ApplicationException $e){$error=$e->getMessage();}catch(\Throwable){$error='No se pudo crear la versión legal. No se confirmaron cambios.';}
         return $this->legal($r,$in,$error);
     }
+    public function privacy(Request $r,array $values=[],?string $error=null):Response
+    {
+        $u=$this->requireUser();if($u instanceof Response)return $u;if($e=$this->requirePermission($u,'cms.legal'))return $e;
+        $current=AppKernel::cms()->legal('privacy');
+        return $this->adminView('admin/cms/privacy',['title'=>'Aviso de privacidad','activeNav'=>'privacy','user'=>$u,'current'=>$current,'values'=>$values?:($current??[]),'error'=>$error],$error?422:200);
+    }
+    public function savePrivacy(Request $r):Response
+    {
+        $u=$this->requireUser();if($u instanceof Response)return $u;if($e=$this->requireCsrf($r,$u))return $e;if($e=$this->requirePermission($u,'cms.legal'))return $e;
+        $in=[];foreach(['title','body','operation_key','expected_version'] as $k)$in[$k]=$r->input($k);
+        try{AppKernel::cmsManagement()->legal('privacy',$in['title'],$in['body'],true,$in['operation_key'],$u->id,$in['expected_version']);AppKernel::session()->flash('success','Aviso de privacidad actualizado.');return Response::redirect('/admin/privacy');}
+        catch(\InvalidArgumentException|\App\Application\Exceptions\ApplicationException $e){$error=$e->getMessage();}catch(\Throwable){$error='No se pudo guardar el aviso. No se confirmaron cambios.';}
+        return $this->privacy($r,$in,$error);
+    }
     public function terms(Request $r,array $values=[],?string $error=null):Response
     {
         $u=$this->requireUser();if($u instanceof Response)return $u;
@@ -70,14 +84,21 @@ final class CmsController extends AdminController
     public function settings(Request $r):Response
     {
         $u=$this->requireUser();if($u instanceof Response)return $u;if($e=$this->requirePermission($u,'cms.configure'))return $e;
-        $site=AppKernel::cms()->one("SELECT is_globally_enabled FROM modules WHERE code='M11'");
-        $intake=AppKernel::cms()->one("SELECT is_globally_enabled FROM modules WHERE code='M08'");
+        $site = AppKernel::modules()->stateByCode('M11');
+        $intake = AppKernel::modules()->stateByCode('M08');
         $branches=AppKernel::cms()->query("SELECT b.id,b.name,b.accepts_web_quotes intake_enabled,COALESCE(bm.is_enabled,0) commercial_enabled FROM branches b LEFT JOIN modules m ON m.code='M08' LEFT JOIN branch_modules bm ON bm.branch_id=b.id AND bm.module_id=m.id WHERE b.is_active=1 ORDER BY b.name,b.id LIMIT 100")->fetchAll();
-        return $this->adminView('admin/cms/settings',['privacyPublished'=>AppKernel::cms()->legal('privacy')!==null,'canViewContent'=>AppKernel::access()->hasPermission($u->id,'cms.view',null),'canManageLegal'=>AppKernel::access()->hasPermission($u->id,'cms.legal',null),'canCreateBranch'=>AppKernel::access()->hasPermission($u->id,'branches.create',null),'canViewBranches'=>AppKernel::access()->accessibleBranchIdsForPermission($u->id,'branches.view')!==[],'title'=>'Publicación del sitio','activeNav'=>'cms_settings','user'=>$u,'intakeEnabled'=>(bool)($intake['is_globally_enabled']??false),'siteEnabled'=>(bool)($site['is_globally_enabled']??false),'branches'=>$branches]);
+        return $this->adminView('admin/cms/settings',['privacyPublished'=>AppKernel::cms()->legal('privacy')!==null,'canViewContent'=>AppKernel::access()->hasPermission($u->id,'cms.view',null),'canManageLegal'=>AppKernel::access()->hasPermission($u->id,'cms.legal',null),'canCreateBranch'=>AppKernel::access()->hasPermission($u->id,'branches.create',null),'canViewBranches'=>AppKernel::access()->accessibleBranchIdsForPermission($u->id,'branches.view')!==[],'title'=>'Publicación del sitio','activeNav'=>'cms_settings','user'=>$u,'intakeEnabled'=>(bool)($intake['publication_enabled']??$intake['is_globally_enabled']??false),'siteEnabled'=>(bool)($site['publication_enabled']??$site['is_globally_enabled']??false),'siteBlocked'=>!(bool)($site['is_product_enabled']??true),'intakeBlocked'=>!(bool)($site['is_product_enabled']??true)||!(bool)($intake['is_product_enabled']??true),'branches'=>$branches]);
     }
     public function configure(Request $r):Response
     {
         $u=$this->requireUser();if($u instanceof Response)return $u;if($e=$this->requireCsrf($r,$u))return $e;if($e=$this->requirePermission($u,'cms.configure'))return $e;
-        return $this->run(fn()=>AppKernel::cmsManagement()->configure($r->input('target'),$r->integer('branch_id')?:null,$r->input('enabled')==='1',$r->input('expected')==='1',$u->id),'Configuración guardada.','/admin/cms/settings',$u->id,'cms.configure');
+        return $this->run(function () use ($r, $u): void {
+            $enabled = $r->input('enabled');
+            $expected = $r->input('expected');
+            if (!in_array($enabled, ['0', '1'], true) || !in_array($expected, ['0', '1'], true)) {
+                throw new \InvalidArgumentException('Selecciona un estado válido antes de guardar.');
+            }
+            AppKernel::cmsManagement()->configure($r->input('target'), $r->integer('branch_id') ?: null, $enabled === '1', $expected === '1', $u->id);
+        }, 'Configuración guardada.', '/admin/cms/settings', $u->id, 'cms.configure');
     }
 }

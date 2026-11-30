@@ -1,4 +1,4 @@
-<?php $configuredBranches=count(array_filter($branches,static fn(array $b):bool=>(bool)$b['intake_enabled'])); ?>
+<?php $siteBlocked ??= false; $intakeBlocked ??= false; $configuredBranches=count(array_filter($branches,static fn(array $b):bool=>(bool)$b['intake_enabled'])); ?>
 <div class="publication-settings">
     <header class="admin-page-head publication-page-head">
         <div><p class="admin-kicker">SITIO WEB</p><h1>Publicación del sitio</h1><p>Decide qué ven tus visitantes y cómo recibes sus solicitudes de cotización.</p></div>
@@ -11,13 +11,13 @@
     <section class="publication-overview" aria-label="Estado guardado de la publicación">
         <article class="publication-status-card">
             <span class="publication-status-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01M7 13h4M7 16h8"/></svg></span>
-            <div><p>Sitio público</p><strong><?= $siteEnabled?'Publicación activada':'En demostración' ?></strong><span class="publication-caption"><?= $siteEnabled?'Utiliza tu contenido publicado':'Tu contenido todavía no está visible' ?></span></div>
-            <span class="publication-status-dot <?= $siteEnabled?'is-on':'is-pending' ?>" aria-hidden="true"></span>
+            <div><p>Sitio público</p><strong><?= $siteBlocked ? 'Bloqueado en Configuración del producto' : ($siteEnabled ? 'Publicación activada' : 'En demostración') ?></strong><span class="publication-caption"><?= $siteEnabled && !$siteBlocked ? 'Utiliza tu contenido publicado' : 'Tu contenido no está visible' ?></span></div>
+            <span class="publication-status-dot <?= $siteEnabled && !$siteBlocked ? 'is-on' : 'is-pending' ?>" aria-hidden="true"></span>
         </article>
         <article class="publication-status-card">
             <span class="publication-status-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 6l9 7 9-7"/></svg></span>
-            <div><p>Solicitudes de cotización</p><strong><?= $intakeEnabled?'Activadas globalmente':'Recepción desactivada' ?></strong><span class="publication-caption">También requieren habilitar cada sucursal</span></div>
-            <span class="publication-status-dot <?= $intakeEnabled?'is-on':'is-off' ?>" aria-hidden="true"></span>
+            <div><p>Solicitudes de cotización</p><strong><?= $intakeBlocked ? 'Bloqueadas en Configuración del producto' : ($intakeEnabled ? 'Activadas globalmente' : 'Recepción desactivada') ?></strong><span class="publication-caption">También requieren habilitar cada sucursal</span></div>
+            <span class="publication-status-dot <?= $intakeEnabled && !$intakeBlocked ? 'is-on' : 'is-off' ?>" aria-hidden="true"></span>
         </article>
         <article class="publication-status-card">
             <span class="publication-status-icon" aria-hidden="true"><?= icon('shield') ?></span>
@@ -29,24 +29,24 @@
     <div class="publication-controls">
         <form method="post" action="/admin/cms/settings" class="publication-control" aria-labelledby="publication-site-title">
             <input type="hidden" name="_token" value="<?= e($csrf) ?>"><input type="hidden" name="target" value="site"><input type="hidden" name="expected" value="<?= e($siteEnabled?'1':'0') ?>">
-            <header class="publication-control-head"><span class="publication-step">01</span><span class="publication-state <?= $siteEnabled?'is-on':'is-pending' ?>"><?= $siteEnabled?'Activada':'En demostración' ?></span></header>
+            <header class="publication-control-head"><span class="publication-step">01</span><span class="publication-state <?= $siteEnabled && !$siteBlocked ? 'is-on' : 'is-pending' ?>"><?= $siteBlocked ? 'Bloqueada' : ($siteEnabled ? 'Activada' : 'En demostración') ?></span></header>
             <h2 id="publication-site-title">Publicar tu sitio</h2><p class="publication-control-copy">Muestra la información y las imágenes que ya revisaste. Mientras esté desactivado, se verá la demostración identificada.</p>
-            <label class="admin-field publication-select"><span>Qué mostrar al visitante</span><select name="enabled"><option value="0">Sitio de demostración</option><option value="1" <?= $siteEnabled?'selected':'' ?>>Contenido publicado</option></select></label>
-            <footer class="publication-control-footer"><span>Los cambios se aplican al guardar.</span><button type="submit" class="admin-primary-button">Guardar publicación</button></footer>
+            <label class="admin-field publication-select"><span>Qué mostrar al visitante</span><select name="enabled"><option value="0">Sitio de demostración</option><option value="1" <?= $siteBlocked ? 'disabled' : '' ?> <?= $siteEnabled?'selected':'' ?>>Contenido publicado</option></select></label>
+            <footer class="publication-control-footer"><span>Los cambios se aplican al guardar.</span><button type="submit" class="admin-primary-button" <?= $siteBlocked ? 'disabled' : '' ?>>Guardar publicación</button></footer>
         </form>
         <form method="post" action="/admin/cms/settings" class="publication-control" aria-labelledby="publication-intake-title">
             <input type="hidden" name="_token" value="<?= e($csrf) ?>"><input type="hidden" name="target" value="intake_global"><input type="hidden" name="expected" value="<?= e($intakeEnabled?'1':'0') ?>">
-            <header class="publication-control-head"><span class="publication-step">02</span><span class="publication-state <?= $intakeEnabled?'is-on':'is-off' ?>"><?= $intakeEnabled?'Activada globalmente':'Desactivada' ?></span></header>
+            <header class="publication-control-head"><span class="publication-step">02</span><span class="publication-state <?= $intakeEnabled && !$intakeBlocked ? 'is-on' : 'is-off' ?>"><?= $intakeBlocked ? 'Bloqueada' : ($intakeEnabled ? 'Activada globalmente' : 'Desactivada') ?></span></header>
             <h2 id="publication-intake-title">Recibir solicitudes de cotización</h2><p class="publication-control-copy">Permite que tus visitantes soliciten materiales. Las solicitudes y su historial se conservan cuando desactivas la recepción.</p>
-            <label class="admin-field publication-select"><span>Recepción de solicitudes</span><select name="enabled"><option value="0">Desactivada globalmente</option><option value="1" <?= $intakeEnabled?'selected':'' ?>>Activada globalmente</option></select></label>
-            <footer class="publication-control-footer"><span>Configura las sucursales a continuación.</span><button type="submit" class="admin-primary-button">Guardar recepción global</button></footer>
+            <label class="admin-field publication-select"><span>Recepción de solicitudes</span><select name="enabled"><option value="0">Desactivada globalmente</option><option value="1" <?= $intakeBlocked ? 'disabled' : '' ?> <?= $intakeEnabled?'selected':'' ?>>Activada globalmente</option></select></label>
+            <footer class="publication-control-footer"><span>Configura las sucursales a continuación.</span><button type="submit" class="admin-primary-button" <?= $intakeBlocked ? 'disabled' : '' ?>>Guardar recepción global</button></footer>
         </form>
     </div>
 
     <aside class="publication-readiness" aria-labelledby="publication-readiness-title">
         <div><span class="publication-readiness-icon" aria-hidden="true"><?= icon('shield') ?></span><div><h2 id="publication-readiness-title">Antes de recibir una solicitud</h2><p>La recepción necesita estas tres condiciones, además de la activación global.</p></div></div>
         <ul>
-            <li><span class="publication-check <?= $siteEnabled?'is-ready':'' ?>" aria-hidden="true"><?= icon($siteEnabled?'check':'list') ?></span><span>Sitio público activado<strong><?= $siteEnabled?'Listo':'Pendiente' ?></strong></span></li>
+            <li><span class="publication-check <?= $siteEnabled && !$siteBlocked ? 'is-ready' : '' ?>" aria-hidden="true"><?= icon($siteEnabled && !$siteBlocked ? 'check' : 'list') ?></span><span>Sitio público activado<strong><?= $siteEnabled && !$siteBlocked ? 'Listo' : 'Pendiente' ?></strong></span></li>
             <li><span class="publication-check <?= ($privacyPublished??false)?'is-ready':'' ?>" aria-hidden="true"><?= icon(($privacyPublished??false)?'check':'list') ?></span><span>Aviso de privacidad publicado<strong><?= ($privacyPublished??false)?'Listo':'Pendiente' ?></strong></span></li>
             <li><span class="publication-check <?= $configuredBranches>0?'is-ready':'' ?>" aria-hidden="true"><?= icon($configuredBranches>0?'check':'list') ?></span><span>Una sucursal habilitada<strong><?= $configuredBranches>0?'Listo':'Pendiente' ?></strong></span></li>
         </ul>
@@ -65,8 +65,8 @@
             <div class="publication-branch-list"><?php foreach($branches as $b):?><form method="post" action="/admin/cms/settings" class="publication-branch" aria-labelledby="publication-branch-<?= e($b['id']) ?>">
                 <input type="hidden" name="_token" value="<?= e($csrf) ?>"><input type="hidden" name="target" value="intake"><input type="hidden" name="branch_id" value="<?= e($b['id']) ?>"><input type="hidden" name="expected" value="<?= e($b['intake_enabled']) ?>">
                 <div class="publication-branch-name"><span class="publication-branch-icon" aria-hidden="true"><?= icon('pin') ?></span><div><h3 id="publication-branch-<?= e($b['id']) ?>"><?= e($b['name']) ?></h3><span class="publication-state <?= (int)$b['intake_enabled']?'is-on':'is-off' ?>"><?= (int)$b['intake_enabled']?'Habilitada':'Deshabilitada' ?></span></div></div>
-                <label class="admin-field publication-select"><span>Autorización desde el sitio web</span><select name="enabled"><option value="0">No recibe solicitudes web</option><option value="1" <?= (int)$b['intake_enabled']?'selected':'' ?>>Recibe solicitudes web</option></select></label>
-                <button type="submit" class="admin-secondary-button">Guardar sucursal</button>
+                <label class="admin-field publication-select"><span>Autorización desde el sitio web</span><select name="enabled"><option value="0">No recibe solicitudes web</option><option value="1" <?= $intakeBlocked ? 'disabled' : '' ?> <?= (int)$b['intake_enabled']?'selected':'' ?>>Recibe solicitudes web</option></select></label>
+                <button type="submit" class="admin-secondary-button" <?= $intakeBlocked ? 'disabled' : '' ?>>Guardar sucursal</button>
             </form><?php endforeach?></div>
         <?php endif?>
     </section>

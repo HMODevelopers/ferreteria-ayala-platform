@@ -4,13 +4,14 @@ namespace App\Controllers\Public;
 use App\Core\{AppKernel,Controller,Request,Response};
 use App\Data\CmsHomeData;
 use App\Domain\Cms\CmsRules;
+use App\Domain\Modules\ModuleAvailability;
 final class CmsController extends Controller
 {
     private function wantsJson():bool {return str_contains(strtolower((string)($_SERVER['HTTP_ACCEPT']??'')),'application/json')||strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH']??''))==='xmlhttprequest';}
     private function json(array $payload,int $status=200):Response {return new Response(json_encode($payload,JSON_THROW_ON_ERROR),$status,['Content-Type'=>'application/json; charset=UTF-8','Cache-Control'=>'no-store']);}
     public static function enabled():bool
     {
-        try{return AppKernel::cms()->installed()&&AppKernel::cms()->one("SELECT id FROM modules WHERE code='M11' AND is_globally_enabled=1")!==null;}catch(\App\Core\Persistence\PersistenceException|\PDOException){return false;}
+        try{return AppKernel::cms()->installed()&&ModuleAvailability::allowsPublication(AppKernel::modules()->stateByCode('M11'));}catch(\App\Core\Persistence\PersistenceException|\PDOException){return false;}
     }
     private function missing():Response {return new Response('Contenido no disponible.',404,['Cache-Control'=>'no-store']);}
     private function render(string $template,array $data,int $status=200):Response
@@ -22,8 +23,29 @@ final class CmsController extends Controller
     }
     public function home(Request $r,array $quoteValues=[],?string $quoteError=null,?string $quoteFolio=null,int $status=200,array $reviewValues=[],?string $reviewError=null):Response
     {
-        if(!self::enabled())return $this->missing();$branch=$r->integer('branch_id')?:null;$search=substr(trim($r->query('q')),0,100);$category=substr(trim($r->query('category')),0,80);$offset=max(0,(int)$r->query('offset','0'));$data=CmsHomeData::from(AppKernel::cms(),$branch,$search,$category,$offset);
-        $data['quoteRequest']=$this->quoteData($r,$quoteValues,$quoteError,$quoteFolio);
+        if(!self::enabled())return $this->missing();$branch=$r->integer('branch_id')?:null;$search=substr(trim($r->query('q')),0,100);$category=substr(trim($r->query('category')),0,80);$offset=max(0,(int)$r->query('offset','0'));$data=CmsHomeData::from(AppKernel::cms(),$branch,$search,$category,$offset, AppKernel::productEnabled('M04'));
+        $data['quoteModuleEnabled'] = AppKernel::productEnabled('M08');
+        if ($data['quoteModuleEnabled']) {
+            $data['quoteRequest'] = $this->quoteData($r, $quoteValues, $quoteError, $quoteFolio);
+        } else {
+            $isQuoteLink = static fn(array $item): bool => parse_url($item['href'], PHP_URL_PATH) === '/solicitar-cotizacion';
+            $data['navigation'] = array_filter($data['navigation'], static fn(array $item): bool => !$isQuoteLink($item));
+            foreach ($data['slides'] as &$slide) {
+                if ($isQuoteLink($slide)) {
+                    $slide['href'] = '#productos';
+                    $slide['button'] = 'Explorar catálogo';
+                    if ($slide['is_fallback']) $slide['subtitle'] = 'Explora los materiales disponibles en el catálogo.';
+                }
+            }
+            unset($slide);
+            foreach ($data['promotions'] as &$promotion) {
+                if ($isQuoteLink($promotion)) {
+                    $promotion['href'] = '#productos';
+                    $promotion['link_label'] = 'Explorar catálogo';
+                }
+            }
+            unset($promotion);
+        }
         $data['reviewForm']=$this->reviewData($reviewValues,$reviewError);
         return new Response(\App\Core\View::render('public/home',$data,'layouts/public'),$status,['Cache-Control'=>'no-store']);
     }
@@ -86,12 +108,12 @@ final class CmsController extends Controller
     }
     public function requestForm(Request $r,array $values=[],?string $error=null,?string $folio=null):Response
     {
-        if(!self::enabled())return $this->missing();
+        if(!self::enabled() || !AppKernel::productEnabled('M08'))return $this->missing();
         return $this->render('public/cms/request',['title'=>'Solicitar cotización','noIndex'=>true,'canonicalPath'=>'/solicitar-cotizacion','quoteRequest'=>$this->quoteData($r,$values,$error,$folio)],$error?422:200);
     }
     public function receive(Request $r):Response
     {
-        if(!self::enabled())return $this->missing();$key=$r->input('operation_key');$in=[];foreach(['branch_id','legal_version_id','full_name','company','phone','email','contact_preference','comment','consent','website','operation_key','modal'] as $k)$in[$k]=$r->input($k);
+        if(!self::enabled() || !AppKernel::productEnabled('M08'))return $this->missing();$key=$r->input('operation_key');$in=[];foreach(['branch_id','legal_version_id','full_name','company','phone','email','contact_preference','comment','consent','website','operation_key','modal'] as $k)$in[$k]=$r->input($k);
         $descriptions=$r->values('description');$quantities=$r->values('quantity');$units=$r->values('unit');$observations=$r->values('observations');$variants=$r->values('variant_id');$lines=[];$count=max(count($descriptions),count($quantities),count($units),count($observations),count($variants));for($i=0;$i<$count;$i++)$lines[]=['variant_id'=>$variants[$i]??'','description'=>$descriptions[$i]??'','quantity'=>$quantities[$i]??'','unit'=>$units[$i]??'','observations'=>$observations[$i]??''];
         try{
             if(!AppKernel::session()->verifyCsrf($r->input('_token')))return new Response('El formulario caducó. Actualiza la página.',419,['Cache-Control'=>'no-store']);

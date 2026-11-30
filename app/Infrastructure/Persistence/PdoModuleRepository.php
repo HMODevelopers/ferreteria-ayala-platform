@@ -12,6 +12,45 @@ final class PdoModuleRepository extends PdoRepository implements ModuleRepositor
 {
     private const COLUMNS = 'id, code, name, description, is_globally_enabled, requires_branch_enablement';
 
+    public function productStates(bool $lock = false): array
+    {
+        $statement = $this->pdo()->prepare(
+            'SELECT code, id, is_product_enabled, product_revision FROM modules ORDER BY code'.($lock ? ' FOR UPDATE' : '')
+        );
+        $statement->execute();
+        return $statement->fetchAll(PDO::FETCH_UNIQUE);
+    }
+
+    public function stateByCode(string $code, bool $lock = false): ?array
+    {
+        $statement = $this->pdo()->prepare('SELECT * FROM modules WHERE code = ?'.($lock ? ' FOR UPDATE' : ''));
+        $statement->execute([$code]);
+        $row = $statement->fetch();
+        return $row === false ? null : $row;
+    }
+
+    public function productFlags(): array
+    {
+        $statement = $this->pdo()->prepare('SELECT * FROM modules');
+        $statement->execute();
+        return array_column($statement->fetchAll(), 'is_product_enabled', 'code');
+    }
+
+    public function isProductEnabled(string $code): bool
+    {
+        return (bool) ($this->stateByCode($code)['is_product_enabled'] ?? true);
+    }
+
+    public function setProductEnabled(int $id, bool $enabled): void
+    {
+        $this->updateFlag('UPDATE modules SET is_product_enabled = :enabled, product_revision = product_revision + 1 WHERE id = :id', $id, $enabled);
+    }
+
+    public function setPublicationEnabled(int $id, bool $enabled): void
+    {
+        $this->updateFlag('UPDATE modules SET publication_enabled = :enabled WHERE id = :id', $id, $enabled);
+    }
+
     public function findById(int $id): ?Module { return $this->one('id = :value', self::id($id)); }
 
     public function findByCode(string $code): ?Module
